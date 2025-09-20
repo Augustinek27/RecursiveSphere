@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Recursive Sphere Approximation</title>
+  <style>
+    body { background: #222; color: white; text-align: center; }
+    canvas { border: 1px solid white; }
+  </style>
+</head>
+<body>
+  <h2>Recursive Sphere Approximation</h2>
+  <label>Recursion Level: <span id="levelLabel">1</span></label><br>
+  <input type="range" id="slider" min="0" max="5" value="1">
+  <br><br>
+  <canvas id="gl-canvas" width="500" height="500"></canvas>
+
+  <script type="text/javascript">
+    const canvas = document.getElementById("gl-canvas");
+    const gl = canvas.getContext("webgl");
+    if (!gl) { alert("WebGL not available"); }
+
+    // Basic vertex shader
+    const vsSource = `
+      attribute vec4 vPosition;
+      void main() {
+        gl_Position = vPosition;
+      }
+    `;
+
+    // Fragment shader (solid color)
+    const fsSource = `
+      precision mediump float;
+      uniform vec4 uColor;
+      void main() {
+        gl_FragColor = uColor;
+      }
+    `;
+
+    function compileShader(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(shader));
+      }
+      return shader;
+    }
+
+    const program = gl.createProgram();
+    gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(program);
+    gl.useProgram(program);
+
+    const vPosition = gl.getAttribLocation(program, "vPosition");
+    gl.enableVertexAttribArray(vPosition);
+    const uColor = gl.getUniformLocation(program, "uColor");
+
+    let positions = [];
+
+    function normalize(v) {
+      const len = Math.sqrt(v[0]**2 + v[1]**2 + v[2]**2);
+      return [v[0]/len, v[1]/len, v[2]/len];
+    }
+
+    function midpoint(a, b) {
+      return normalize([
+        (a[0]+b[0])/2,
+        (a[1]+b[1])/2,
+        (a[2]+b[2])/2
+      ]);
+    }
+
+    function triangle(a, b, c) {
+      positions.push(...a, ...b, ...c);
+    }
+
+    function divideTriangle(a, b, c, count) {
+      if (count > 0) {
+        const ab = midpoint(a, b);
+        const bc = midpoint(b, c);
+        const ca = midpoint(c, a);
+        divideTriangle(a, ab, ca, count-1);
+        divideTriangle(b, bc, ab, count-1);
+        divideTriangle(c, ca, bc, count-1);
+        divideTriangle(ab, bc, ca, count-1);
+      } else {
+        triangle(a, b, c);
+      }
+    }
+
+    function tetrahedron(n) {
+      positions = [];
+      const va = [0.0, 0.0, -1.0];
+      const vb = [0.0, 0.942809, 0.333333];
+      const vc = [-0.816497, -0.471405, 0.333333];
+      const vd = [0.816497, -0.471405, 0.333333];
+      divideTriangle(va, vb, vc, n);
+      divideTriangle(vd, vc, vb, n);
+      divideTriangle(va, vd, vb, n);
+      divideTriangle(va, vc, vd, n);
+    }
+
+    function render(n) {
+      tetrahedron(n);
+
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+      gl.vertexAttribPointer(vPosition, 3, gl.FLOAT, false, 0, 0);
+
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      // Fill triangles (solid blue)
+      gl.uniform4fv(uColor, [0.2, 0.6, 1.0, 1.0]);
+      gl.drawArrays(gl.TRIANGLES, 0, positions.length/3);
+
+      // Draw edges (slightly darker blue)
+      gl.uniform4fv(uColor, [0.0, 0.3, 0.7, 1.0]);
+      gl.drawArrays(gl.LINE_LOOP, 0, positions.length/3);
+    }
+
+    const slider = document.getElementById("slider");
+    const label = document.getElementById("levelLabel");
+    slider.addEventListener("input", () => {
+      const val = parseInt(slider.value);
+      label.textContent = val;
+      render(val);
+    });
+
+    render(1);
+  </script>
+</body>
+</html>
